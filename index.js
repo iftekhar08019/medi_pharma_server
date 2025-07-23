@@ -5,9 +5,7 @@ const dotenv = require("dotenv");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 dotenv.config();
 // Stripe setup
-const stripe = require('stripe')(process.env.PAYMENT_GATEWAY_KEY);
-console.log(process.env.PAYMENT_GATEWAY_KEY);
-
+const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
 const app = express();
 const port = process.env.PORT || 5003;
@@ -32,6 +30,7 @@ async function run() {
     const usersCollection = database.collection("users");
     const advertisementsCollection = database.collection("advertisements");
     const productsCollection = database.collection("products");
+    const paymentsCollection = database.collection("payments");
 
     app.post("/users", async (req, res) => {
       const email = req.body.email;
@@ -45,6 +44,42 @@ async function run() {
       const user = req.body;
       const result = await usersCollection.insertOne(user);
       res.send(result);
+    });
+    app.get("/users", async (req, res) => {
+      try {
+        const users = await usersCollection.find().toArray();
+        res.status(200).json(users);
+      } catch (error) {
+        res
+          .status(500)
+          .json({ message: "Failed to fetch users", error: error.message });
+      }
+    });
+
+    // PATCH /users/:id/role
+    app.patch("/users/:id/role", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { role } = req.body;
+        if (!role) return res.status(400).json({ message: "Role is required" });
+
+        const result = await usersCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { role } }
+        );
+        if (result.modifiedCount === 1) {
+          res.json({ success: true, role });
+        } else {
+          res.status(404).json({ message: "User not found or role unchanged" });
+        }
+      } catch (error) {
+        res
+          .status(500)
+          .json({
+            message: "Failed to update user role",
+            error: error.message,
+          });
+      }
     });
     app.get("/products", async (req, res) => {
       try {
@@ -73,6 +108,40 @@ async function run() {
         res.json({ clientSecret: paymentIntent.client_secret });
       } catch (error) {
         res.status(500).json({ error: error.message });
+      }
+    });
+
+    app.post("/payments", async (req, res) => {
+      try {
+        const payment = req.body;
+        const result = await paymentsCollection.insertOne(payment);
+        res.status(201).json(result);
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    });
+
+    app.get("/summary", async (req, res) => {
+      try {
+        const payments = await paymentsCollection.find().toArray();
+
+        const paidTotal = payments
+          .filter((p) => p.status === "paid")
+          .reduce((sum, p) => sum + Number(p.amount), 0);
+
+        const pendingTotal = payments
+          .filter((p) => p.status === "pending")
+          .reduce((sum, p) => sum + Number(p.amount), 0);
+
+        const totalRevenue = paidTotal + pendingTotal;
+
+        res.json({
+          totalRevenue,
+          paidTotal,
+          pendingTotal,
+        });
+      } catch (err) {
+        res.status(500).json({ error: err.message });
       }
     });
 
