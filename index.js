@@ -190,6 +190,47 @@ async function run() {
         res.status(500).json({ error: error.message });
       }
     });
+
+    // PATCH (update) a category
+    app.patch("/categories/:id", async (req, res) => {
+      try {
+        const categoryId = req.params.id;
+        const updateFields = req.body;
+        const category = await categoryCollection.findOne({ _id: new ObjectId(categoryId) });
+        if (!category) {
+          return res.status(404).json({ error: "Category not found." });
+        }
+        // If categoryName is being updated, update products as well
+        if (updateFields.categoryName && updateFields.categoryName !== category.categoryName) {
+          await productsCollection.updateMany(
+            { category: category.categoryName },
+            { $set: { category: updateFields.categoryName } }
+          );
+        }
+        await categoryCollection.updateOne(
+          { _id: new ObjectId(categoryId) },
+          { $set: updateFields }
+        );
+        const updatedCategory = await categoryCollection.findOne({ _id: new ObjectId(categoryId) });
+        res.json(updatedCategory);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
+    // DELETE a category
+    app.delete("/categories/:id", async (req, res) => {
+      try {
+        const categoryId = req.params.id;
+        const result = await categoryCollection.deleteOne({ _id: new ObjectId(categoryId) });
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ error: "Category not found." });
+        }
+        res.json({ message: "Category deleted successfully." });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
   } finally {
   }
 }
