@@ -31,7 +31,8 @@ async function run() {
     const advertisementsCollection = database.collection("advertisements");
     const productsCollection = database.collection("products");
     const paymentsCollection = database.collection("payments");
-
+    const categoryCollection = database.collection("categories");
+    
     app.post("/users", async (req, res) => {
       const email = req.body.email;
       const userExists = await usersCollection.findOne({ email });
@@ -154,6 +155,39 @@ async function run() {
           message: "Failed to fetch advertisements",
           error: error.message,
         });
+      }
+    });
+
+    // GET all categories with medicine count
+    app.get("/categories", async (req, res) => {
+      try {
+        const categories = await categoryCollection.find().toArray();
+        const categoriesWithCount = await Promise.all(
+          categories.map(async (category) => {
+            const medicineCount = await productsCollection.countDocuments({
+              category: category.categoryName
+            });
+            return { ...category, medicineCount };
+          })
+        );
+        res.json(categoriesWithCount);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
+    // POST a new category
+    app.post("/categories", async (req, res) => {
+      try {
+        const { categoryName, categoryImage } = req.body;
+        if (!categoryName || !categoryImage) {
+          return res.status(400).json({ error: "categoryName and categoryImage are required." });
+        }
+        const newCategory = { categoryName, categoryImage };
+        const result = await categoryCollection.insertOne(newCategory);
+        res.status(201).json({ _id: result.insertedId, ...newCategory });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
       }
     });
   } finally {
