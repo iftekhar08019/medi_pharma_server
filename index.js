@@ -32,7 +32,7 @@ async function run() {
     const productsCollection = database.collection("products");
     const paymentsCollection = database.collection("payments");
     const categoryCollection = database.collection("categories");
-    
+
     app.post("/users", async (req, res) => {
       const email = req.body.email;
       const userExists = await usersCollection.findOne({ email });
@@ -74,12 +74,10 @@ async function run() {
           res.status(404).json({ message: "User not found or role unchanged" });
         }
       } catch (error) {
-        res
-          .status(500)
-          .json({
-            message: "Failed to update user role",
-            error: error.message,
-          });
+        res.status(500).json({
+          message: "Failed to update user role",
+          error: error.message,
+        });
       }
     });
     app.get("/products", async (req, res) => {
@@ -93,6 +91,62 @@ async function run() {
       }
     });
 
+    app.patch("/products/reduce-stock", async (req, res) => {
+      try {
+        const { items } = req.body; // Array of { productId, quantity }
+
+        if (!items || !Array.isArray(items)) {
+          return res.status(400).json({ error: "Items array is required" });
+        }
+
+        const results = [];
+
+        for (const item of items) {
+          const { productId, quantity } = item;
+
+          // Find the product
+          const product = await productsCollection.findOne({
+            _id: new ObjectId(productId),
+          });
+
+          if (!product) {
+            results.push({
+              productId,
+              success: false,
+              error: "Product not found",
+            });
+            continue;
+          }
+
+          // Check if enough stock
+          if (product.stockCount < quantity) {
+            results.push({
+              productId,
+              success: false,
+              error: `Insufficient stock. Available: ${product.stockCount}`,
+            });
+            continue;
+          }
+
+          // Reduce stock
+          const newStockCount = product.stockCount - quantity;
+          await productsCollection.updateOne(
+            { _id: new ObjectId(productId) },
+            { $set: { stockCount: newStockCount } }
+          );
+
+          results.push({
+            productId,
+            success: true,
+            newStockCount,
+          });
+        }
+
+        res.json({ results });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
     // Endpoint to create a payment intent
     app.post("/create-payment-intent", async (req, res) => {
       try {
@@ -165,7 +219,7 @@ async function run() {
         const categoriesWithCount = await Promise.all(
           categories.map(async (category) => {
             const medicineCount = await productsCollection.countDocuments({
-              category: category.categoryName
+              category: category.categoryName,
             });
             return { ...category, medicineCount };
           })
@@ -181,7 +235,9 @@ async function run() {
       try {
         const { categoryName, categoryImage } = req.body;
         if (!categoryName || !categoryImage) {
-          return res.status(400).json({ error: "categoryName and categoryImage are required." });
+          return res
+            .status(400)
+            .json({ error: "categoryName and categoryImage are required." });
         }
         const newCategory = { categoryName, categoryImage };
         const result = await categoryCollection.insertOne(newCategory);
@@ -196,12 +252,17 @@ async function run() {
       try {
         const categoryId = req.params.id;
         const updateFields = req.body;
-        const category = await categoryCollection.findOne({ _id: new ObjectId(categoryId) });
+        const category = await categoryCollection.findOne({
+          _id: new ObjectId(categoryId),
+        });
         if (!category) {
           return res.status(404).json({ error: "Category not found." });
         }
         // If categoryName is being updated, update products as well
-        if (updateFields.categoryName && updateFields.categoryName !== category.categoryName) {
+        if (
+          updateFields.categoryName &&
+          updateFields.categoryName !== category.categoryName
+        ) {
           await productsCollection.updateMany(
             { category: category.categoryName },
             { $set: { category: updateFields.categoryName } }
@@ -211,7 +272,9 @@ async function run() {
           { _id: new ObjectId(categoryId) },
           { $set: updateFields }
         );
-        const updatedCategory = await categoryCollection.findOne({ _id: new ObjectId(categoryId) });
+        const updatedCategory = await categoryCollection.findOne({
+          _id: new ObjectId(categoryId),
+        });
         res.json(updatedCategory);
       } catch (error) {
         res.status(500).json({ error: error.message });
@@ -222,7 +285,9 @@ async function run() {
     app.delete("/categories/:id", async (req, res) => {
       try {
         const categoryId = req.params.id;
-        const result = await categoryCollection.deleteOne({ _id: new ObjectId(categoryId) });
+        const result = await categoryCollection.deleteOne({
+          _id: new ObjectId(categoryId),
+        });
         if (result.deletedCount === 0) {
           return res.status(404).json({ error: "Category not found." });
         }
