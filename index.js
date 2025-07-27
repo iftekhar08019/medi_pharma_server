@@ -100,7 +100,12 @@ async function run() {
     });
     app.get("/products", async (req, res) => {
       try {
-        const products = await productsCollection.find().toArray();
+        const { sellerEmail } = req.query;
+        let filter = {};
+        if (sellerEmail) {
+          filter.sellerEmail = sellerEmail;
+        }
+        const products = await productsCollection.find(filter).toArray();
         res.status(200).json(products);
       } catch (error) {
         res
@@ -335,6 +340,63 @@ async function run() {
         });
       } catch (err) {
         res.status(500).json({ error: err.message });
+      }
+    });
+
+    app.get("/companies", async (req, res) => {
+      try {
+        // We'll fetch the 50 most frequent pharma companies
+        const response = await axios.get(
+          "https://api.fda.gov/drug/drugsfda.json?count=openfda.manufacturer_name.exact&limit=50"
+        );
+        // Structure: [{term: "Company Name", count: 123}, ...]
+        const companies = response.data.results.map((c) => ({
+          companyName: c.term,
+          count: c.count,
+        }));
+        res.json(companies);
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    });
+    app.post("/products", async (req, res) => {
+      try {
+        const medicine = {
+          ...req.body, // Store ALL fields sent from frontend!
+          price: Number(req.body.price), // Ensure price is stored as number
+          discountPercent: Number(req.body.discountPercent) || 0,
+          discountPrice: req.body.discountPrice
+            ? Number(req.body.discountPrice)
+            : req.body.price && req.body.discountPercent
+            ? Number(req.body.price) *
+              (1 - Number(req.body.discountPercent) / 100)
+            : Number(req.body.price),
+          rating: Number(req.body.rating) || 5,
+          reviewCount: Number(req.body.reviewCount) || 0,
+          inStock: req.body.inStock !== undefined ? req.body.inStock : true,
+          createdAt: new Date(),
+        };
+        // Optionally ensure required fields exist
+        const required = [
+          "name",
+          "genericName",
+          "imageUrl",
+          "category",
+          "company",
+          "unit",
+          "price",
+          "sellerEmail",
+        ];
+        for (const f of required) {
+          if (!medicine[f]) {
+            return res.status(400).json({ error: `Missing field: ${f}` });
+          }
+        }
+
+        const result = await productsCollection.insertOne(medicine);
+        res.status(201).json({ _id: result.insertedId, ...medicine });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
       }
     });
 
