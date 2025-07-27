@@ -56,6 +56,24 @@ async function run() {
           .json({ message: "Failed to fetch users", error: error.message });
       }
     });
+    // Get a user's role by email
+    app.get("/users/:email/role", async (req, res) => {
+      try {
+        const { email } = req.params;
+        if (!email)
+          return res.status(400).json({ message: "Email is required" });
+
+        const user = await usersCollection.findOne({ email });
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        // Send only the role
+        res.json({ role: user.role || "user" });
+      } catch (error) {
+        res
+          .status(500)
+          .json({ message: "Failed to fetch user role", error: error.message });
+      }
+    });
 
     // PATCH /users/:id/role
     app.patch("/users/:id/role", async (req, res) => {
