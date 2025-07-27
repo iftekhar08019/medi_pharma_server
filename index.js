@@ -192,27 +192,69 @@ async function run() {
       try {
         const paymentId = req.params.id;
         const { status } = req.body;
-        
+
         if (!status || !["pending", "paid", "cancelled"].includes(status)) {
-          return res.status(400).json({ error: "Invalid status. Must be pending, paid, or cancelled." });
+          return res.status(400).json({
+            error: "Invalid status. Must be pending, paid, or cancelled.",
+          });
         }
-        
+
         const result = await paymentsCollection.updateOne(
           { _id: new ObjectId(paymentId) },
           { $set: { status, updatedAt: new Date().toISOString() } }
         );
-        
+
         if (result.matchedCount === 0) {
           return res.status(404).json({ error: "Payment not found." });
         }
-        
-        const updatedPayment = await paymentsCollection.findOne({ _id: new ObjectId(paymentId) });
+
+        const updatedPayment = await paymentsCollection.findOne({
+          _id: new ObjectId(paymentId),
+        });
         res.json(updatedPayment);
       } catch (error) {
         res.status(500).json({ error: error.message });
       }
     });
 
+    // GET /sales-report?from=YYYY-MM-DD&to=YYYY-MM-DD
+    app.get("/sales-report", async (req, res) => {
+      try {
+        const { from, to } = req.query;
+        const match = { status: "paid" };
+        if (from || to) {
+          match.createdAt = {};
+          if (from) match.createdAt.$gte = new Date(from);
+          if (to) match.createdAt.$lte = new Date(to);
+        }
+        // Assume each payment has an items array: [{productId, name, sellerEmail, quantity, price, ...}]
+        const payments = await paymentsCollection.find(match).toArray();
+
+        // Flatten all items from all payments, and attach buyer/seller info
+        let sales = [];
+        for (const payment of payments) {
+          const buyer = payment.user;
+          const items = payment.items || [];
+          for (const item of items) {
+            // Optionally, fetch seller info from usersCollection if needed
+            sales.push({
+              medicineName: item.name,
+              sellerEmail: item.sellerEmail,
+              buyerEmail: buyer,
+              quantity: item.quantity,
+              unitPrice: item.price,
+              totalPrice: item.price * (item.quantity || 1),
+              orderId: payment.orderId,
+              paymentId: payment._id,
+              date: payment.createdAt,
+            });
+          }
+        }
+        res.json(sales);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
     app.get("/summary", async (req, res) => {
       try {
         const payments = await paymentsCollection.find().toArray();
@@ -246,6 +288,31 @@ async function run() {
           message: "Failed to fetch advertisements",
           error: error.message,
         });
+      }
+    });
+    // PATCH /advertisements/:id/slider
+    app.patch("/advertisements/:id/slider", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { showInSlider } = req.body;
+        if (typeof showInSlider !== "boolean") {
+          return res
+            .status(400)
+            .json({ error: "showInSlider must be a boolean." });
+        }
+        const result = await advertisementsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { showInSlider } }
+        );
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ error: "Advertisement not found." });
+        }
+        const updatedAd = await advertisementsCollection.findOne({
+          _id: new ObjectId(id),
+        });
+        res.json(updatedAd);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
       }
     });
 
