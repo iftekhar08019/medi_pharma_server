@@ -296,6 +296,47 @@ async function run() {
         res.status(500).json({ error: err.message });
       }
     });
+    // GET /seller-summary?email=seller@example.com
+    app.get("/seller-summary", async (req, res) => {
+      try {
+        const { email } = req.query;
+        if (!email)
+          return res.status(400).json({ error: "Seller email required" });
+
+        // Find all payments that have items sold by this seller
+        const payments = await paymentsCollection
+          .find({
+            "items.sellerEmail": email,
+          })
+          .toArray();
+
+        let paidTotal = 0;
+        let pendingTotal = 0;
+
+        payments.forEach((payment) => {
+          // Find only items sold by this seller in the payment
+          const sellerItems = (payment.items || []).filter(
+            (item) => item.sellerEmail === email
+          );
+          const itemTotal = sellerItems.reduce(
+            (sum, item) => sum + Number(item.price) * (item.quantity || 1),
+            0
+          );
+          if (payment.status === "paid") paidTotal += itemTotal;
+          else if (payment.status === "pending") pendingTotal += itemTotal;
+        });
+
+        const totalRevenue = paidTotal + pendingTotal;
+
+        res.json({
+          totalRevenue,
+          paidTotal,
+          pendingTotal,
+        });
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    });
 
     app.get("/advertisements", async (req, res) => {
       try {
