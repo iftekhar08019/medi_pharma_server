@@ -176,6 +176,43 @@ async function run() {
       }
     });
 
+    app.get("/payments", async (req, res) => {
+      try {
+        const payments = await paymentsCollection
+          .find()
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.json(payments);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
+    app.patch("/payments/:id", async (req, res) => {
+      try {
+        const paymentId = req.params.id;
+        const { status } = req.body;
+        
+        if (!status || !["pending", "paid", "cancelled"].includes(status)) {
+          return res.status(400).json({ error: "Invalid status. Must be pending, paid, or cancelled." });
+        }
+        
+        const result = await paymentsCollection.updateOne(
+          { _id: new ObjectId(paymentId) },
+          { $set: { status, updatedAt: new Date().toISOString() } }
+        );
+        
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ error: "Payment not found." });
+        }
+        
+        const updatedPayment = await paymentsCollection.findOne({ _id: new ObjectId(paymentId) });
+        res.json(updatedPayment);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
     app.get("/summary", async (req, res) => {
       try {
         const payments = await paymentsCollection.find().toArray();
