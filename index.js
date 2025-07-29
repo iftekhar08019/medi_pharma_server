@@ -343,22 +343,6 @@ async function run() {
       }
     });
 
-    app.get("/companies", async (req, res) => {
-      try {
-        // We'll fetch the 50 most frequent pharma companies
-        const response = await axios.get(
-          "https://api.fda.gov/drug/drugsfda.json?count=openfda.manufacturer_name.exact&limit=50"
-        );
-        // Structure: [{term: "Company Name", count: 123}, ...]
-        const companies = response.data.results.map((c) => ({
-          companyName: c.term,
-          count: c.count,
-        }));
-        res.json(companies);
-      } catch (err) {
-        res.status(500).json({ error: err.message });
-      }
-    });
     app.post("/products", async (req, res) => {
       try {
         const medicine = {
@@ -432,6 +416,26 @@ async function run() {
           _id: new ObjectId(id),
         });
         res.json(updatedAd);
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+    // POST /advertisements
+    app.post("/advertisements", async (req, res) => {
+      try {
+        const {
+          title,
+          description,
+          img,
+          showInSlider = false,
+          sellerEmail,
+        } = req.body;
+        if (!title || !description || !img || !sellerEmail) {
+          return res.status(400).json({ error: "All fields are required" });
+        }
+        const newAd = { title, description, img, showInSlider, sellerEmail };
+        const result = await advertisementsCollection.insertOne(newAd);
+        res.status(201).json({ _id: result.insertedId, ...newAd });
       } catch (error) {
         res.status(500).json({ error: error.message });
       }
